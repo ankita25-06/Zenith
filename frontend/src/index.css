@@ -1,3 +1,35 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap");
+
+:root {
+  color-scheme: dark;
+
+  --bg: #020e0c;
+  --surface: #07211c;
+  --surface-2: #0c2f28;
+  --border: rgba(230, 251, 246, 0.12);
+  --text: #e6fbf6;
+  --muted: #8fb0a7;
+  --placeholder: #7a9a91;
+
+  --brunswick: #0c4137;
+  --emerald: #06d6a0;
+  --emerald-deep: #05b78a;
+  --polar: #e6fbf6;
+  --ink: #031311;
+  --danger: #ff8a80;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input { font: inherit; }

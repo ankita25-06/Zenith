@@ -1,5 +1,13 @@
 fastapi
-uvicorn
-pydantic
-python-dotenv
+uvicorn[standard]
+sqlalchemy
+pydantic-settings
+pydantic[email]
+python-multipart
 openai
+youtube-transcript-api
+firebase-admin
+pypdf
+httpx
+beautifulsoup4
+psycopg[binary]

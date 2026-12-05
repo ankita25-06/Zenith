@@ -1,0 +1,65 @@
+from datetime import datetime, timezone
+from sqlalchemy import ForeignKey, JSON, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from .db import Base
+
+def now():
+    return datetime.now(timezone.utc)
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    firebase_uid: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    
+class Subject(Base):
+    __tablename__ = "subjects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+class Video(Base):   # a "lesson": YouTube, link, file or image
+    __tablename__ = "videos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    subject_id: Mapped[int | None] = mapped_column(ForeignKey("subjects.id"), index=True, default=None)
+    source_type: Mapped[str] = mapped_column(String(20), default="youtube")  # youtube | link | file | image
+    source_name: Mapped[str] = mapped_column(String(255), default="")
+    youtube_id: Mapped[str] = mapped_column(String(20), default="")
+    url: Mapped[str] = mapped_column(default="")
+    title: Mapped[str]
+    summary: Mapped[str] = mapped_column(Text)
+    key_points: Mapped[list] = mapped_column(JSON)
+    topics: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    questions: Mapped[list["Question"]] = relationship(cascade="all, delete-orphan")
+
+class Question(Base):
+    __tablename__ = "questions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
+    topic: Mapped[str] = mapped_column(String(200))
+    question: Mapped[str] = mapped_column(Text)
+    options: Mapped[list] = mapped_column(JSON)
+    answer_index: Mapped[int]
+    explanation: Mapped[str] = mapped_column(Text)
+
+class Attempt(Base):
+    __tablename__ = "attempts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"))
+    score: Mapped[int]
+    total: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+class AttemptAnswer(Base):
+    __tablename__ = "attempt_answers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(ForeignKey("attempts.id"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"))
+    chosen_index: Mapped[int | None]
+    is_correct: Mapped[bool]

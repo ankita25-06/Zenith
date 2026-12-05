@@ -1,0 +1,17 @@
+# secrets
+.env
+*.env
+!.env.example
+backend/*firebase*.json
+firebase-service-account.json
+
+# python
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.db
+
+# node
+node_modules/
+dist/
