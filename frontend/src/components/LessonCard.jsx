@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 
-export const SOURCE = { youtube: "YouTube", link: "Web link", file: "File", image: "Image" };
+export const SOURCE = { youtube: "YouTube", link: "Web link", file: "File", image: "Image", test: "Test", exam: "Exam mock" };
 
 export default function LessonCard({ v }) {
   return (

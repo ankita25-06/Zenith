@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import get_db
 from .models import User
+import logging
+log = logging.getLogger("uvicorn.error")
 
 if not firebase_admin._apps:
     if settings.firebase_credentials_json:
@@ -21,7 +23,8 @@ def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer),
                  db: Session = Depends(get_db)) -> User:
     try:
         decoded = fb_auth.verify_id_token(cred.credentials)
-    except Exception:
+    except Exception as e:
+        log.warning("Firebase token rejected: %s", e)
         raise HTTPException(401, "Invalid or expired token")
     uid = decoded["uid"]
     user = db.query(User).filter_by(firebase_uid=uid).first()

@@ -69,7 +69,7 @@ export default function Analytics() {
       <section className="card">
         <h2>Test history</h2>
         {[...attempts].reverse().map((a) => {
-          const pct = Math.round((100 * a.score) / a.total);
+          const pct = a.max_marks ? Math.round((100 * Math.max(a.marks, 0)) / a.max_marks) : Math.round((100 * a.score) / a.total);
           return (
             <div className="row" key={a.id}>
               <div>

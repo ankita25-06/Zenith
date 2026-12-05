@@ -36,16 +36,20 @@ class Video(Base):   # a "lesson": YouTube, link, file or image
     topics: Mapped[list] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(default=now)
     questions: Mapped[list["Question"]] = relationship(cascade="all, delete-orphan")
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
 
 class Question(Base):
     __tablename__ = "questions"
     id: Mapped[int] = mapped_column(primary_key=True)
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
+    subject: Mapped[str] = mapped_column(String(60), default="")
+    qtype: Mapped[str] = mapped_column(String(10), default="mcq")   # mcq | numeric
     topic: Mapped[str] = mapped_column(String(200))
     question: Mapped[str] = mapped_column(Text)
-    options: Mapped[list] = mapped_column(JSON)
-    answer_index: Mapped[int]
-    explanation: Mapped[str] = mapped_column(Text)
+    options: Mapped[list] = mapped_column(JSON, default=list)
+    answer_index: Mapped[int | None] = mapped_column(default=None)
+    numeric_answer: Mapped[int | None] = mapped_column(default=None)
+    explanation: Mapped[str] = mapped_column(Text)   
 
 class Attempt(Base):
     __tablename__ = "attempts"
@@ -54,6 +58,8 @@ class Attempt(Base):
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"))
     score: Mapped[int]
     total: Mapped[int]
+    marks: Mapped[float] = mapped_column(default=0.0)
+    max_marks: Mapped[float] = mapped_column(default=0.0)
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 class AttemptAnswer(Base):
@@ -62,4 +68,19 @@ class AttemptAnswer(Base):
     attempt_id: Mapped[int] = mapped_column(ForeignKey("attempts.id"), index=True)
     question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"))
     chosen_index: Mapped[int | None]
+    chosen_text: Mapped[str | None] = mapped_column(String(40), default=None)
     is_correct: Mapped[bool]
+
+class TestJob(Base):
+    __tablename__ = "test_jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(10), default="queued")  # queued | running | done | failed
+    done: Mapped[int] = mapped_column(default=0)
+    total: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+    video_id: Mapped[int | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    updated_at: Mapped[datetime] = mapped_column(default=now)

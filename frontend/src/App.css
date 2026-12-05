@@ -239,3 +239,50 @@
   .side-link, .side-add { white-space: nowrap; flex: none; }
   .msg { max-width: 94%; }
 }
+
+/* create test */
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 12px 0; }
+.choice {
+  position: relative; display: flex; flex-direction: column; gap: 4px; cursor: pointer;
+  padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--bg);
+}
+.choice input { position: absolute; opacity: 0; pointer-events: none; }
+.choice.on { border-color: var(--emerald); background: rgba(6, 214, 160, 0.1); }
+.choice:focus-within { outline: 3px solid var(--emerald); outline-offset: 2px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.tab {
+  padding: 8px 16px; border-radius: 999px; cursor: pointer; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+}
+.tab.on { background: var(--surface-2); color: var(--text); border-color: var(--emerald); }
+.field { display: grid; gap: 6px; margin: 12px 0; }
+.field > label { color: var(--muted); font-size: 14px; }
+.field-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.field-row .field { flex: 1; min-width: 150px; }
+.field select, .field input[type="number"], .field textarea {
+  width: 100%; padding: 11px 14px; border-radius: 12px; font: inherit;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.field textarea { min-height: 96px; resize: vertical; }
+.field textarea::placeholder, .field input::placeholder { color: var(--placeholder); }
+.notice {
+  padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.6;
+  background: rgba(6, 214, 160, 0.08); border: 1px solid rgba(6, 214, 160, 0.25);
+}
+.job { margin: 12px 0; }
+
+/* test taking */
+.palette { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.pal-btn {
+  width: 40px; height: 40px; border-radius: 10px; cursor: pointer; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+.pal-btn.on { background: rgba(6, 214, 160, 0.2); border-color: var(--emerald); }
+.qcard { scroll-margin-top: calc(var(--nav-h) + 120px); }
+.num { max-width: 260px; }
+
+/* solutions */
+.ropt { margin-top: 6px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); }
+.ropt.right { border-color: var(--emerald); background: rgba(6, 214, 160, 0.1); }
+.ropt.wrong { border-color: var(--danger); background: rgba(255, 138, 128, 0.1); }
+.solution { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); white-space: pre-wrap; line-height: 1.6; }

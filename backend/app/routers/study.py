@@ -6,8 +6,9 @@ from ..db import get_db
 from ..models import User, Video, Question, Attempt, AttemptAnswer, Subject
 from ..security import current_user
 from ..skills.youtube import get_transcript
-from ..skills.scoring import score_attempt, weak_topics
+from ..skills.scoring import grade, weak_topics
 from ..skills.lessons import make_lesson, own_subject
+from sqlalchemy import func
 
 router = APIRouter(prefix="/api", tags=["study"])
 
@@ -43,8 +44,13 @@ def list_videos(db: Session = Depends(get_db), user: User = Depends(current_user
               .outerjoin(Subject, Subject.id == Video.subject_id)
               .filter(Video.user_id == user.id)
               .order_by(Video.created_at.desc()).all())
+    counts = dict(db.query(Question.video_id, func.count(Question.id))
+                    .join(Video, Video.id == Question.video_id)
+                    .filter(Video.user_id == user.id)
+                    .group_by(Question.video_id).all())
     return [{"id": v.id, "title": v.title, "topics": v.topics, "source_type": v.source_type,
-             "subject_id": v.subject_id, "subject": name, "created_at": v.created_at}
+             "subject_id": v.subject_id, "subject": name, "created_at": v.created_at,
+             "config": v.config or {}, "question_count": counts.get(v.id, 0)}
             for v, name in rows]
 
 @router.get("/videos/{video_id}")
@@ -57,43 +63,56 @@ def get_notes(video_id: int, db: Session = Depends(get_db), user: User = Depends
 @router.get("/videos/{video_id}/test")
 def start_test(video_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     v = own_video(db, user, video_id)
-    # answers are NOT sent to the browser
-    return [{"id": q.id, "topic": q.topic, "question": q.question, "options": q.options}
-            for q in v.questions]
+    qs = sorted(v.questions, key=lambda q: q.id)
+    # answers and solutions are NOT sent to the browser
+    return {"title": v.title, "config": v.config or {},
+            "questions": [{"id": q.id, "subject": q.subject, "qtype": q.qtype, "topic": q.topic,
+                           "question": q.question, "options": q.options} for q in qs]}
 
 class SubmitIn(BaseModel):
-    answers: dict[int, int]   # question_id -> chosen option index
+    answers: dict[int, int] = {}      # question_id -> chosen option index (MCQ)
+    numeric: dict[int, str] = {}      # question_id -> typed whole number (numerical)
+
 
 @router.post("/videos/{video_id}/test/submit")
 def submit_test(video_id: int, body: SubmitIn, db: Session = Depends(get_db),
                 user: User = Depends(current_user)):
     v = own_video(db, user, video_id)
-    correct, total, per_topic = score_attempt(v.questions, body.answers)
-    attempt = Attempt(user_id=user.id, video_id=v.id, score=correct, total=total)
+    marking = (v.config or {}).get("marking") or {"mcq": [1, 0], "numeric": [1, 0]}
+    qs = sorted(v.questions, key=lambda q: q.id)
+    g = grade(qs, body.answers, body.numeric, marking)
+    attempt = Attempt(user_id=user.id, video_id=v.id, score=g["correct"], total=len(qs),
+                      marks=g["marks"], max_marks=g["max_marks"])
     db.add(attempt); db.flush()
     review = []
-    for q in v.questions:
-        chosen = body.answers.get(q.id)
-        ok = chosen == q.answer_index
-        db.add(AttemptAnswer(attempt_id=attempt.id, question_id=q.id,
-                             chosen_index=chosen, is_correct=ok))
-        review.append({"question_id": q.id, "question": q.question, "your_answer": chosen,
-                       "correct_answer": q.answer_index, "is_correct": ok,
-                       "explanation": q.explanation, "topic": q.topic})
+    for r in g["rows"]:
+        q = r["q"]
+        db.add(AttemptAnswer(attempt_id=attempt.id, question_id=q.id, chosen_index=r["idx"],
+                             chosen_text=r["txt"], is_correct=r["is_correct"]))
+        is_mcq = q.qtype == "mcq"
+        review.append({"question_id": q.id, "subject": q.subject, "topic": q.topic, "qtype": q.qtype,
+                       "question": q.question, "options": q.options,
+                       "attempted": r["attempted"], "is_correct": r["is_correct"],
+                       "your_answer": r["idx"] if is_mcq else r["txt"],
+                       "correct_answer": q.answer_index if is_mcq else q.numeric_answer,
+                       "solution": q.explanation})
     db.commit()
-    return {"attempt_id": attempt.id, "score": correct, "total": total,
-            "percent": round(100 * correct / total) if total else 0,
-            "by_topic": {t: {"right": r, "total": n} for t, (r, n) in per_topic.items()},
+    return {"attempt_id": attempt.id, "marks": g["marks"], "max_marks": g["max_marks"],
+            "score": g["correct"], "total": len(qs), "correct": g["correct"], "wrong": g["wrong"],
+            "unattempted": g["skipped"],
+            "percent": round(100 * max(g["marks"], 0) / g["max_marks"]) if g["max_marks"] else 0,
+            "by_subject": g["by_subject"],
+            "by_topic": {t: {"right": r, "total": n} for t, (r, n) in g["by_topic"].items()},
             "review": review}
+
 
 @router.get("/attempts")
 def attempts(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    rows = (db.query(Attempt, Video.title)
-              .join(Video, Video.id == Attempt.video_id)
-              .filter(Attempt.user_id == user.id)
-              .order_by(Attempt.created_at).all())
-    return [{"id": a.id, "video_id": a.video_id, "title": t, "score": a.score,
-             "total": a.total, "created_at": a.created_at} for a, t in rows]
+    rows = (db.query(Attempt, Video.title).join(Video, Video.id == Attempt.video_id)
+              .filter(Attempt.user_id == user.id).order_by(Attempt.created_at).all())
+    return [{"id": a.id, "video_id": a.video_id, "title": t, "score": a.score, "total": a.total,
+             "marks": a.marks, "max_marks": a.max_marks, "created_at": a.created_at} for a, t in rows]
+
 
 @router.get("/analytics/topics")
 def topic_stats(db: Session = Depends(get_db), user: User = Depends(current_user)):

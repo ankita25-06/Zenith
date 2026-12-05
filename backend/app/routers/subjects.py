@@ -43,7 +43,8 @@ def subject_detail(subject_id: int, db: Session = Depends(get_db), user: User = 
                  .order_by(Video.created_at.desc()).all())
     attempts = (db.query(Attempt).join(Video, Video.id == Attempt.video_id)
                   .filter(Attempt.user_id == user.id, Video.subject_id == s.id).all())
-    pcts = [100 * a.score / a.total for a in attempts if a.total]
+    pcts = [100 * max(a.marks, 0) / a.max_marks if a.max_marks else 100 * a.score / a.total
+            for a in attempts if a.total]
     rows = (db.query(Question.topic, AttemptAnswer.is_correct)
               .join(AttemptAnswer, AttemptAnswer.question_id == Question.id)
               .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
