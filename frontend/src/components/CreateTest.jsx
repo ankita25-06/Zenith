@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import api, { apiError } from "../api";
 import { useSubjects } from "../SubjectsContext";
+const [saveChapter, setSaveChapter] = useState(""); 
+import SaveTo from "./SaveTo";
 
 const OK_EXT = [".pdf", ".docx", ".txt", ".md", ".csv", ".png", ".jpg", ".jpeg", ".webp", ".gif"];
 const MAX_FILES = 10;
@@ -62,6 +64,7 @@ export default function CreateTest({ onStarted }) {
       form.append("size", size);
     }
     if (saveTo) form.append("subject_id", saveTo);
+    if (saveChapter) form.append("chapter_id", saveChapter);
     try {
       await api.post("/api/tests/generate", form);
       setText(""); setFiles([]); setSkipped("");
@@ -196,13 +199,8 @@ export default function CreateTest({ onStarted }) {
         </>
       )}
 
-      <div className="field">
-        <label htmlFor="ct-save">Save to subject</label>
-        <select id="ct-save" value={saveTo} onChange={(e) => setSaveTo(e.target.value)}>
-          <option value="">No subject</option>
-          {subjects.map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
-        </select>
-      </div>
+      <SaveTo stacked subjectId={saveTo} chapterId={saveChapter}
+        onChange={(s, c) => { setSaveTo(s); setSaveChapter(c); }} />
 
       <p className="muted small">
         Questions are AI-generated practice material, not real past papers. Solutions can occasionally be wrong,

@@ -286,3 +286,30 @@
 .ropt.right { border-color: var(--emerald); background: rgba(6, 214, 160, 0.1); }
 .ropt.wrong { border-color: var(--danger); background: rgba(255, 138, 128, 0.1); }
 .solution { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); white-space: pre-wrap; line-height: 1.6; }
+
+/* rendered chat and notes text */
+.md { line-height: 1.6; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 8px 0; }
+.md h1, .md h2, .md h3, .md h4 { font-size: 17px; margin: 14px 0 6px; line-height: 1.3; }
+.md ul, .md ol { margin: 8px 0; padding-left: 22px; }
+.md li { margin: 3px 0; }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
+.md a { color: var(--emerald); }
+.md blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted); }
+.md code { padding: 2px 6px; border-radius: 6px; background: var(--surface-2); font-size: 0.92em; }
+.md pre { overflow-x: auto; padding: 12px; border-radius: 12px; background: var(--bg); }
+.md pre code { padding: 0; background: none; }
+.md table { border-collapse: collapse; margin: 8px 0; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 6px 10px; }
+.md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+.save-group { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.move-select {
+  padding: 8px 12px; border-radius: 999px; font-size: 14px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+details.card summary { cursor: pointer; list-style-position: inside; }
+details.card[open] summary { margin-bottom: 6px; }
+.chip { text-decoration: none; }

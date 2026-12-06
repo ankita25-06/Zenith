@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import api, { apiError } from "../api";
+import Markdown from "../components/Markdown";
 
 export default function Notes() {
   const { id } = useParams();
@@ -28,12 +29,12 @@ export default function Notes() {
 
       <section className="card">
         <h2>Summary</h2>
-        <p>{v.summary}</p>
+        <Markdown>{v.summary}</Markdown>
       </section>
 
       <section className="card">
         <h2>Key points</h2>
-        <ul>{v.key_points.map((p, i) => <li key={i}>{p}</li>)}</ul>
+        <ul>{v.key_points.map((p, i) => <li key={i}><Markdown>{p}</Markdown></li>)}</ul>
       </section>
 
       <div className="actions">

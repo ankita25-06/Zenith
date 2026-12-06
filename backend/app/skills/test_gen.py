@@ -218,7 +218,7 @@ def _save(db: Session, user_id: int, spec: dict, plan: dict, ordered: list) -> V
     if total < plan["total"]:
         summary += f" ({plan['total'] - total} planned questions could not be generated.)"
     video = Video(
-        user_id=user_id, subject_id=spec.get("save_to"),
+        user_id=user_id, subject_id=spec.get("save_to"),chapter_id=spec.get("chapter_id"),
         source_type="exam" if spec["kind"] == "exam" else "test",
         title=plan["title"], summary=summary,
         key_points=[f"{s['subject']}: {s['count']} questions" for s in sections] or topics[:8],

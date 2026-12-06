@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import api, { apiError } from "../api";
 import { useAuth } from "../AuthContext";
 import { useSubjects } from "../SubjectsContext";
+import Markdown from "../components/Markdown";
+import SaveTo from "../components/SaveTo";
 
 const MAX_FILES = 3;
 const MAX_MB = 10;
@@ -10,6 +12,12 @@ const LINK_HINT = {
   youtube: "Paste a YouTube link",
   file: "Paste a link to a PDF, document or web page",
 };
+
+const [chapterId, setChapterId] = useState(params.get("chapter") || "");
+useEffect(() => {
+  setSubjectId(params.get("subject") || "");
+  setChapterId(params.get("chapter") || "");
+}, [params]);
 
 export default function Home() {
   const { user } = useAuth();
@@ -63,6 +71,7 @@ export default function Home() {
     const form = new FormData();
     form.append("message", message);
     if (subjectId) form.append("subject_id", subjectId);
+    if (chapterId) form.append("chapter_id", chapterId);
     form.append("history", JSON.stringify(history));
     files.forEach((f) => form.append("files", f));
 
@@ -92,13 +101,10 @@ export default function Home() {
     <section className="chat">
       <div className="chat-head">
         <h1>Study chat</h1>
-        <label className="save-to">
-          Save to
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-            <option value="">No subject</option>
-            {subjects.map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
-          </select>
-        </label>
+        <div className="save-group">
+  <SaveTo subjectId={subjectId} chapterId={chapterId}
+          onChange={(s, c) => { setSubjectId(s); setChapterId(c); }} />
+</div>
       </div>
 
       <div className="msgs" aria-live="polite">
@@ -120,7 +126,9 @@ export default function Home() {
             {m.files?.length > 0 && (
               <div className="chips">{m.files.map((n, j) => <span className="chip" key={j}>{n}</span>)}</div>
             )}
-            {m.text && <div className="msg-text">{m.text}</div>}
+            {m.text && (m.role === "assistant"
+  ? <Markdown>{m.text}</Markdown>
+  : <div className="msg-text">{m.text}</div>)}
             {m.lessons?.map((l) => (
               <div className="lesson" key={l.id}>
                 <strong>{l.title}</strong>

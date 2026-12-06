@@ -8,6 +8,8 @@ from ..security import current_user
 from ..skills.exams import EXAMS, exam_totals
 from ..skills.lessons import own_subject
 from ..skills.test_gen import plan_test, run_job
+from ..ratelimit import rate_limit
+from ..skills.lessons import own_subject, resolve_location
 
 router = APIRouter(prefix="/api/tests", tags=["tests"])
 KINDS = {"topics", "material", "notes", "exam"}
@@ -87,7 +89,7 @@ def generate(
         if not text and not blobs:
             raise HTTPException(400, "Paste some text or add files.")
 
-    sid = own_subject(db, user, subject_id).id if subject_id else None
+    sid, cid = resolve_location(db, user, subject_id, chapter_id)
     nsid = own_subject(db, user, notes_subject_id).id if (kind == "notes" and notes_subject_id) else None
 
     active = db.query(TestJob).filter(TestJob.user_id == user.id,
@@ -103,7 +105,7 @@ def generate(
         raise HTTPException(429, f"You've reached today's limit of {settings.daily_test_limit} generated tests.")
 
     spec = {"kind": kind, "text": text, "exam": exam, "size": size, "count": count,
-            "minutes": minutes, "difficulty": difficulty, "save_to": sid,
+            "minutes": minutes, "difficulty": difficulty, "save_to": sid,"chapter_id": cid,
             "notes_subject_id": nsid, "files": blobs}
     plan = plan_test(spec)
     job = TestJob(user_id=user.id, title=plan["title"], total=plan["total"], status="queued")

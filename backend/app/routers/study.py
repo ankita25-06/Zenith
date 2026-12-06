@@ -7,7 +7,7 @@ from ..models import User, Video, Question, Attempt, AttemptAnswer, Subject
 from ..security import current_user
 from ..skills.youtube import get_transcript
 from ..skills.scoring import grade, weak_topics
-from ..skills.lessons import make_lesson, own_subject
+from ..skills.lessons import make_lesson, own_subject, resolve_location
 from sqlalchemy import func
 
 router = APIRouter(prefix="/api", tags=["study"])
@@ -21,10 +21,12 @@ def own_video(db: Session, user: User, video_id: int) -> Video:
 class VideoIn(BaseModel):
     url: str
     subject_id: int | None = None
+    chapter_id: int | None = None
 
 @router.post("/videos")
 def add_video(body: VideoIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    sid = own_subject(db, user, body.subject_id).id if body.subject_id else None
+    
+    sid, cid = resolve_location(db, user, body.subject_id, body.chapter_id)
     try:
         yt_id, transcript = get_transcript(body.url)
     except ValueError as e:
@@ -33,7 +35,7 @@ def add_video(body: VideoIn, db: Session = Depends(get_db), user: User = Depends
         raise HTTPException(422, "Couldn't get a transcript (video may have no captions)")
     try:
         video = make_lesson(db, user, transcript, "youtube", subject_id=sid,
-                            url=body.url, youtube_id=yt_id)
+                            url=body.url, youtube_id=yt_id,chapter_id=cid)
     except (ValueError, RuntimeError) as e:
         raise HTTPException(503, str(e))
     return {"id": video.id, "title": video.title}
@@ -49,7 +51,7 @@ def list_videos(db: Session = Depends(get_db), user: User = Depends(current_user
                     .filter(Video.user_id == user.id)
                     .group_by(Question.video_id).all())
     return [{"id": v.id, "title": v.title, "topics": v.topics, "source_type": v.source_type,
-             "subject_id": v.subject_id, "subject": name, "created_at": v.created_at,
+             "subject_id": v.subject_id, "subject": name, "chapter_id": v.chapter_id,"created_at": v.created_at,
              "config": v.config or {}, "question_count": counts.get(v.id, 0)}
             for v, name in rows]
 
