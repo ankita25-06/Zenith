@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import ForeignKey, Index, JSON, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, JSON, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
 
@@ -13,6 +13,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), index=True)
     name: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(default=now)
+    email_verified: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 class Subject(Base):
     __tablename__ = "subjects"
@@ -86,6 +87,8 @@ class AttemptAnswer(Base):
     chosen_index: Mapped[int | None]
     chosen_text: Mapped[str | None] = mapped_column(String(40), default=None)
     is_correct: Mapped[bool]
+    flagged: Mapped[bool] = mapped_column(default=False, server_default=false())
+    time_spent: Mapped[int] = mapped_column(default=0, server_default="0")
 
 class TestJob(Base):
     __tablename__ = "test_jobs"
@@ -100,3 +103,16 @@ class TestJob(Base):
     video_id: Mapped[int | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(default=now)
     updated_at: Mapped[datetime] = mapped_column(default=now)
+
+class QuestionReport(Base):
+    __tablename__ = "question_reports"
+    __table_args__ = (UniqueConstraint("user_id", "question_id", name="uq_report_user_question"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"), index=True)
+    reason: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open|resolved|dismissed
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+alembic revision --autogenerate -m "phase 2 reports flags time"

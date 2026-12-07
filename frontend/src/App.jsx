@@ -10,6 +10,7 @@ import Notes from "./pages/Notes";
 import Tests from "./pages/Tests";
 import Test from "./pages/Test";
 import Analytics from "./pages/Analytics";
+import Admin from "./pages/Admin";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="/videos/:id/test" element={<Test />} />
             <Route path="/tests" element={<Tests />} />
             <Route path="/analytics" element={<Analytics />} />
+            <Route path="/admin" element={<Admin />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

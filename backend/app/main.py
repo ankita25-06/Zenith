@@ -14,7 +14,11 @@ from sqlalchemy import text
 from .config import settings
 from .db import engine
 from .routers import analytics, auth, chapters, chat, study, subjects, tests
-
+from .routers import admin, analytics, auth, chapters, chat, reports, study, subjects, tests
+...
+for r in (auth, study, subjects, chapters, analytics, reports, admin, chat, tests):
+    app.include_router(r.router)
+    
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("zenith.http")
 BACKEND_DIR = Path(__file__).resolve().parent.parent

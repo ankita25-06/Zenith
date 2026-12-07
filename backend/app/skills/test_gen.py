@@ -74,16 +74,19 @@ def plan_test(spec: dict) -> dict:
                 "marking": ex["marking"], "level": ex["level"], "request": ""}
     else:
         count = spec["count"]
-        items = _items(spec["text"]) if kind == "topics" else []
+        items = spec.get("items") or (_items(spec["text"]) if kind == "topics" else [])
         for i, n in enumerate(split_counts(count, 8)):
             focus = [items[(i * 2 + j) % len(items)] for j in range(min(3, len(items)))] if items else []
             batches.append({"subject": "", "qtype": "mcq", "n": n, "focus": focus})
         title = {"topics": "Test: " + (items[0][:50] if items else "topics"),
+                 "weak": "Practice: weak topics",
                  "material": "Test from my material", "notes": "Test from my notes"}[kind]
+        request = spec["text"][:1500] if kind == "topics" else ""
+        if kind == "weak":
+            request = "The student keeps getting these topics wrong. Test each one from different angles."
         plan = {"title": title, "label": "", "minutes": spec["minutes"] or max(5, count),
                 "marking": {"mcq": [1, 0], "numeric": [1, 0]},
-                "level": DIFFICULTY_TEXT[spec["difficulty"]],
-                "request": spec["text"][:1500] if kind == "topics" else ""}
+                "level": DIFFICULTY_TEXT[spec["difficulty"]], "request": request}
     for i, b in enumerate(batches):
         b["idx"], b["parts"] = i, len(batches)
     plan["batches"] = batches

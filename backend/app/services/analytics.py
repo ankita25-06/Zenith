@@ -1,9 +1,8 @@
 from collections import defaultdict
 
-from sqlalchemy import case, func
+from sqlalchemy import case, exists, func
+from ..models import Attempt, AttemptAnswer, Chapter, Question, QuestionReport, Subject, Video
 from sqlalchemy.orm import Session
-
-from ..models import Attempt, AttemptAnswer, Chapter, Question, Subject, Video
 from ..skills.scoring import weak_topics
 
 class Bucket:
@@ -64,7 +63,9 @@ def build_buckets(db: Session, user_id: int, subject_id: int | None = None) -> d
         for k in _keys(sid, cid):
             buckets[k].pcts.append(pct)
 
-    # 3. right/total per topic, counted in the database
+    # 3. right/total per topic, counted in the database (questions the student reported are left out)
+    reported = exists().where(QuestionReport.question_id == Question.id,
+                              QuestionReport.user_id == user_id)
     right = func.sum(case((AttemptAnswer.is_correct.is_(True), 1), else_=0))
     rows = (scope(db.query(Video.subject_id, Video.chapter_id, Question.topic,
                            func.count(AttemptAnswer.id), right)
@@ -72,17 +73,8 @@ def build_buckets(db: Session, user_id: int, subject_id: int | None = None) -> d
                   .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
                   .join(Question, Question.id == AttemptAnswer.question_id)
                   .join(Video, Video.id == Question.video_id))
-            .filter(Attempt.user_id == user_id)
+            .filter(Attempt.user_id == user_id, ~reported)
             .group_by(Video.subject_id, Video.chapter_id, Question.topic).all())
-    for sid, cid, topic, n, r in rows:
-        r = int(r or 0)
-        for k in _keys(sid, cid):
-            b = buckets[k]
-            b.topics[topic][0] += r
-            b.topics[topic][1] += n
-            b.right += r
-            b.total += n
-    return buckets
 
 def overview(db: Session, user_id: int) -> dict:
     b = build_buckets(db, user_id)
@@ -107,3 +99,11 @@ def overview(db: Session, user_id: int) -> dict:
     focus.sort(key=lambda f: f["accuracy"])
     return {"overall": b[("all", 0)].summary(), "subjects": out,
             "unassigned": b[("s", None)].summary(), "focus": focus[:5]}
+
+def practice_topics(db: Session, user_id: int, subject_id: int,
+                    chapter_id: int | None = None, limit: int = 6) -> list[str]:
+    b = build_buckets(db, user_id, subject_id)
+    bucket = b[("c", chapter_id)] if chapter_id else b[("s", subject_id)]
+    ranked = sorted((r / t, -t, name) for name, (r, t) in bucket.topics.items()
+                    if t >= 2 and r / t < 0.8)
+    return [name for _, _, name in ranked[:limit]]

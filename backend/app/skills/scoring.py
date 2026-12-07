@@ -54,3 +54,18 @@ def weak_topics(topic_stats: dict, threshold=0.6, min_seen=3):
         if total >= min_seen and right / total < threshold:
             out.append({"topic": topic, "accuracy": round(right / total, 2)})
     return sorted(out, key=lambda x: x["accuracy"])
+
+def time_stats(rows, times):
+    items = [{"question_id": r["q"].id, "subject": r["q"].subject,
+              "seconds": times.get(r["q"].id, 0),
+              "attempted": r["attempted"], "is_correct": r["is_correct"]} for r in rows]
+    total = sum(i["seconds"] for i in items)
+    by_subject = defaultdict(int)
+    for i in items:
+        if i["subject"]:
+            by_subject[i["subject"]] += i["seconds"]
+    slowest = sorted(items, key=lambda i: i["seconds"], reverse=True)[:5]
+    return {"total_seconds": total,
+            "average_seconds": round(total / len(items)) if items else 0,
+            "by_subject": dict(by_subject),
+            "slowest": [i for i in slowest if i["seconds"] > 0]}

@@ -64,6 +64,16 @@ export default function Subject() {
     nav("/library");
   });
 
+  const practice = () => run(async () => {
+    const form = new FormData();
+    form.append("kind", "weak");
+    form.append("subject_id", id);
+    if (current) form.append("chapter_id", String(current.id));
+    form.append("count", "15");
+    await api.post("/api/tests/generate", form);
+    nav("/tests");
+  });
+
   if (error && !s) return <p className="error">{error}</p>;
   if (!s) return <p className="muted">Loading...</p>;
 
@@ -127,6 +137,9 @@ export default function Subject() {
         <Link className="btn btn-primary btn-sm" to={`/?subject=${s.id}${current ? `&chapter=${current.id}` : ""}`}>
           Add material in chat
         </Link>
+                <button className="btn btn-primary btn-sm" onClick={practice} disabled={busy}>
+          Practice weak topics{current ? ` in ${current.name}` : ""}
+        </button>
         {current && !editing && (
           <>
             <button className="btn btn-ghost btn-sm" onClick={() => { setEditName(current.name); setEditing(true); }}>Rename chapter</button>

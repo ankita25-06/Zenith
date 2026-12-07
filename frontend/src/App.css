@@ -313,3 +313,27 @@
 details.card summary { cursor: pointer; list-style-position: inside; }
 details.card[open] summary { margin-bottom: 6px; }
 .chip { text-decoration: none; }
+
+/* exam-style test screen */
+.exam { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; align-items: start; }
+.exam-side { position: sticky; top: calc(var(--nav-h) + 90px); margin: 16px 0; max-height: calc(100vh - var(--nav-h) - 110px); overflow-y: auto; }
+.q-heading { font-size: 14px; color: var(--muted); font-weight: 600; margin: 0; }
+.q-heading:focus { outline: none; }
+.pal-btn.not-visited { background: var(--surface); color: var(--muted); }
+.pal-btn.not-answered { background: rgba(255, 138, 128, 0.12); border-color: var(--danger); }
+.pal-btn.answered { background: rgba(6, 214, 160, 0.25); border-color: var(--emerald); }
+.pal-btn.marked { border: 2px dashed #b9a5ff; background: rgba(185, 165, 255, 0.12); border-radius: 50%; }
+.pal-btn.answered-marked { background: rgba(6, 214, 160, 0.25); border: 2px dashed #b9a5ff; border-radius: 50%; }
+.pal-btn[aria-current="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
+.legend { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 10px; }
+.legend .pal-btn { width: 26px; height: 26px; flex: none; cursor: default; display: inline-block; }
+.report-form { display: grid; gap: 8px; max-width: 420px; }
+.report-form textarea {
+  min-height: 70px; padding: 10px 12px; border-radius: 12px; font: inherit;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+@media (max-width: 900px) {
+  .exam { grid-template-columns: 1fr; }
+  .exam-side { position: static; max-height: none; }
+}

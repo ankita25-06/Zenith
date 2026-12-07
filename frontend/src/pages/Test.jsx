@@ -1,49 +1,70 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import api, { apiError } from "../api";
+import ReportQuestion from "../components/ReportQuestion";
 
 const DURATIONS = [5, 10, 15, 20, 30];
 const LETTERS = "ABCDEF";
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (s) => {
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 };
+const mmss = (s) => `${Math.floor(s / 60)}:${pad(s % 60)}`;
 const longTime = (m) => (m % 60 === 0 && m >= 60 ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} minutes`);
 const signed = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+const STATE_TEXT = {
+  "not-visited": "not visited", "not-answered": "not answered", answered: "answered",
+  marked: "marked for review", "answered-marked": "answered and marked for review",
+};
 
 export default function Test() {
   const { id } = useParams();
   const [data, setData] = useState(null);
   const [answers, setAnswers] = useState({});
   const [numeric, setNumeric] = useState({});
+  const [flagged, setFlagged] = useState({});
+  const [visited, setVisited] = useState({});
+  const [idx, setIdx] = useState(0);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [started, setStarted] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [minutes, setMinutes] = useState(10);
   const [endAt, setEndAt] = useState(null);
   const [left, setLeft] = useState(0);
   const [timeUp, setTimeUp] = useState(false);
-  const [section, setSection] = useState("");
   const [filter, setFilter] = useState("all");
-  const answersRef = useRef({});
-  const numericRef = useRef({});
+
+  const live = useRef({ answers: {}, numeric: {}, flagged: {}, qid: null });
+  const times = useRef({});
+  const enteredAt = useRef(0);
   const doneRef = useRef(false);
+  const headingRef = useRef(null);
 
   const qs = useMemo(() => data?.questions ?? [], [data]);
   const cfg = data?.config ?? {};
   const fixed = Boolean(cfg.duration_min);
+  const cur = qs[idx];
   const sections = useMemo(() => [...new Set(qs.map((q) => q.subject).filter(Boolean))], [qs]);
-  const current = sections.length > 1 ? section || sections[0] : null;
-  const shown = current ? qs.filter((q) => q.subject === current) : qs;
+  const curSection = sections.length > 1 ? cur?.subject : null;
+  const paletteQs = curSection ? qs.filter((q) => q.subject === curSection) : qs;
   const number = useMemo(() => Object.fromEntries(qs.map((q, i) => [q.id, i + 1])), [qs]);
+
+  useEffect(() => { live.current = { answers, numeric, flagged, qid: cur?.id ?? null }; });
 
   const isAnswered = (q) =>
     q.qtype === "numeric" ? Boolean((numeric[q.id] || "").trim()) : answers[q.id] !== undefined;
+  const stateOf = (q) => {
+    const a = isAnswered(q), m = Boolean(flagged[q.id]);
+    if (a && m) return "answered-marked";
+    if (m) return "marked";
+    if (a) return "answered";
+    return visited[q.id] ? "not-answered" : "not-visited";
+  };
   const answeredCount = qs.filter(isAnswered).length;
-
-  useEffect(() => { answersRef.current = answers; numericRef.current = numeric; }, [answers, numeric]);
+  const markedCount = Object.keys(flagged).length;
 
   useEffect(() => {
     api.get(`/api/videos/${id}/test`)
@@ -55,15 +76,27 @@ export default function Test() {
       .catch((e) => setError(apiError(e)));
   }, [id]);
 
+  const flushTime = useCallback(() => {
+    const qid = live.current.qid;
+    if (qid && enteredAt.current) {
+      times.current[qid] = (times.current[qid] || 0) + (Date.now() - enteredAt.current) / 1000;
+    }
+    enteredAt.current = Date.now();
+  }, []);
+
   const submit = useCallback(async (auto = false) => {
     if (doneRef.current) return;
     doneRef.current = true;
+    flushTime();
+    setConfirming(false);
     setError("");
     setBusy(true);
     setTimeUp(auto);
+    const { answers: a, numeric: nm, flagged: fl } = live.current;
+    const t = Object.fromEntries(Object.entries(times.current).map(([k, v]) => [k, Math.round(v)]));
     try {
       const r = await api.post(`/api/videos/${id}/test/submit`, {
-        answers: answersRef.current, numeric: numericRef.current,
+        answers: a, numeric: nm, flagged: Object.keys(fl).map(Number), times: t,
       });
       setResult(r.data);
       setEndAt(null);
@@ -74,7 +107,7 @@ export default function Test() {
     } finally {
       setBusy(false);
     }
-  }, [id]);
+  }, [id, flushTime]);
 
   // countdown, computed from the end time so it stays accurate in background tabs
   useEffect(() => {
@@ -97,10 +130,33 @@ export default function Test() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [started, result]);
 
+  // move keyboard and screen-reader focus to the new question
+  useEffect(() => { if (started && !result) headingRef.current?.focus(); }, [idx, started, result]);
+
+  // Esc closes the submit dialog
+  useEffect(() => {
+    if (!confirming) return;
+    const onKey = (e) => e.key === "Escape" && setConfirming(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirming]);
+
+  function go(n) {
+    if (n < 0 || n >= qs.length || n === idx) return;
+    flushTime();
+    setIdx(n);
+    setVisited((v) => ({ ...v, [qs[n].id]: true }));
+  }
+
   function start() {
     doneRef.current = false;
-    setAnswers({}); setNumeric({}); setResult(null); setTimeUp(false); setFilter("all");
-    setSection(""); setStarted(true);
+    times.current = {};
+    setAnswers({}); setNumeric({}); setFlagged({}); setIdx(0);
+    setVisited(qs[0] ? { [qs[0].id]: true } : {});
+    setResult(null); setTimeUp(false); setFilter("all"); setConfirming(false);
+    setStarted(true);
+    enteredAt.current = Date.now();
+    live.current.qid = qs[0]?.id ?? null;
     if (minutes > 0) {
       setEndAt(Date.now() + minutes * 60000);
       setLeft(minutes * 60);
@@ -108,13 +164,19 @@ export default function Test() {
   }
 
   function retake() {
-    setStarted(false); setResult(null); setAnswers({}); setNumeric({}); setEndAt(null);
+    setStarted(false); setResult(null); setEndAt(null);
     window.scrollTo({ top: 0 });
   }
 
-  function clearAnswer(q) {
-    if (q.qtype === "numeric") setNumeric({ ...numeric, [q.id]: "" });
-    else { const next = { ...answers }; delete next[q.id]; setAnswers(next); }
+  const toggleFlag = () => setFlagged((f) => {
+    const n = { ...f };
+    if (n[cur.id]) delete n[cur.id]; else n[cur.id] = true;
+    return n;
+  });
+
+  function clearAnswer() {
+    if (cur.qtype === "numeric") setNumeric({ ...numeric, [cur.id]: "" });
+    else { const n = { ...answers }; delete n[cur.id]; setAnswers(n); }
   }
 
   if (error && !data) return <p className="error">{error}</p>;
@@ -122,19 +184,23 @@ export default function Test() {
 
   /* ---------------- result + solutions ---------------- */
   if (result) {
+    const numOf = Object.fromEntries(result.review.map((r, i) => [r.question_id, i + 1]));
+    const subjects = Object.entries(result.by_subject || {});
+    const markedN = result.review.filter((r) => r.flagged).length;
     const rows = result.review.filter((r) =>
       filter === "all" ||
       (filter === "wrong" && r.attempted && !r.is_correct) ||
       (filter === "skipped" && !r.attempted) ||
-      (filter === "correct" && r.is_correct));
-    const numOf = Object.fromEntries(result.review.map((r, i) => [r.question_id, i + 1]));
-    const subjects = Object.entries(result.by_subject || {});
+      (filter === "correct" && r.is_correct) ||
+      (filter === "marked" && r.flagged));
     const filters = [
       ["all", `All (${result.review.length})`],
       ["wrong", `Wrong (${result.wrong})`],
       ["skipped", `Not attempted (${result.unattempted})`],
       ["correct", `Correct (${result.correct})`],
+      ["marked", `Marked for review (${markedN})`],
     ];
+    const tm = result.time;
     return (
       <>
         <Link to={`/videos/${id}`} className="back">← Back to notes</Link>
@@ -143,11 +209,31 @@ export default function Test() {
 
         <div className="card center">
           <div className="score">{result.marks} / {result.max_marks}</div>
-          <p className="muted">
-            {result.correct} correct · {result.wrong} wrong · {result.unattempted} not attempted
-          </p>
+          <p className="muted">{result.correct} correct · {result.wrong} wrong · {result.unattempted} not attempted</p>
           <p className="muted">{result.percent}% of the maximum marks</p>
         </div>
+
+        {tm && tm.total_seconds > 0 && (
+          <section className="card">
+            <h2>Time</h2>
+            <p>Total {fmt(tm.total_seconds)} · about {mmss(tm.average_seconds)} per question</p>
+            {Object.keys(tm.by_subject).length > 0 && (
+              <p className="muted">{Object.entries(tm.by_subject).map(([s, t]) => `${s} ${fmt(t)}`).join(" · ")}</p>
+            )}
+            {tm.slowest.length > 0 && (
+              <>
+                <p className="muted small" style={{ marginBottom: 4 }}>Questions that took longest</p>
+                <div className="chips">
+                  {tm.slowest.map((s) => (
+                    <span className={"chip " + (s.attempted && !s.is_correct ? "weak" : "alt")} key={s.question_id}>
+                      Q{numOf[s.question_id]} · {mmss(s.seconds)}{s.attempted ? (s.is_correct ? " · correct" : " · wrong") : " · skipped"}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
         {subjects.length > 0 && (
           <section className="card">
@@ -197,30 +283,30 @@ export default function Test() {
             <div className="chips" style={{ margin: 0 }}>
               {r.subject && <span className="chip alt">{r.subject}</span>}
               <span className="chip">{r.topic}</span>
+              <span className="chip alt">Time {mmss(r.time_spent)}</span>
+              {r.flagged && <span className="chip alt">Marked for review</span>}
             </div>
             <h3>{numOf[r.question_id]}. {r.question}</h3>
 
             {r.qtype === "mcq" ? (
-              r.options.map((o, idx) => {
-                const right = idx === r.correct_answer;
-                const mine = idx === r.your_answer;
+              r.options.map((o, i) => {
+                const right = i === r.correct_answer;
+                const mine = i === r.your_answer;
                 return (
-                  <div key={idx} className={"ropt" + (right ? " right" : mine ? " wrong" : "")}>
-                    {LETTERS[idx]}. {o}
+                  <div key={i} className={"ropt" + (right ? " right" : mine ? " wrong" : "")}>
+                    {LETTERS[i]}. {o}
                     {right && <strong> · Correct answer</strong>}
-                    {mine && !right && <strong> · Your answer</strong>}
-                    {mine && right && <strong> · Your answer</strong>}
+                    {mine && <strong> · Your answer</strong>}
                   </div>
                 );
               })
             ) : (
-              <p>
-                Your answer: {r.attempted ? r.your_answer : "Not attempted"} · Correct answer: <strong>{r.correct_answer}</strong>
-              </p>
+              <p>Your answer: {r.attempted ? r.your_answer : "Not attempted"} · Correct answer: <strong>{r.correct_answer}</strong></p>
             )}
             {r.qtype === "mcq" && !r.attempted && <p className="muted">Not attempted.</p>}
 
             <div className="solution"><strong>Solution</strong>{"\n"}{r.solution}</div>
+            <div style={{ marginTop: 10 }}><ReportQuestion qid={r.question_id} reported={r.reported} /></div>
           </div>
         ))}
 
@@ -261,9 +347,13 @@ export default function Test() {
               </select>
             </label>
           )}
-          <p className="muted small">Solutions for every question appear after the test ends.</p>
+          <p className="muted small">
+            You see one question at a time. Use the question palette to jump around, and "Mark for review"
+            for questions you want to come back to. The time you spend on each question is recorded for your results.
+            Solutions appear after the test ends.
+          </p>
           {cfg.ai_generated && (
-            <p className="muted small">Questions are AI-generated practice material, not real past papers. If a solution looks wrong, check your textbook.</p>
+            <p className="muted small">Questions are AI-generated practice material, not real past papers. If a solution looks wrong, use "Report a problem" after the test.</p>
           )}
           <div className="actions"><button className="btn btn-primary" onClick={start}>Start test</button></div>
         </div>
@@ -273,6 +363,7 @@ export default function Test() {
 
   /* ---------------- running ---------------- */
   const low = minutes > 0 && left <= 60;
+  const isLast = idx === qs.length - 1;
   return (
     <>
       <div className="timer-bar">
@@ -283,9 +374,7 @@ export default function Test() {
           </div>
         ) : <span className="muted">No timer</span>}
         <span className="muted">{answeredCount} / {qs.length} answered</span>
-        <button className="btn btn-primary btn-sm" onClick={() => submit(false)} disabled={busy}>
-          {busy ? "Scoring..." : "Submit"}
-        </button>
+        <button className="btn btn-primary btn-sm" onClick={() => setConfirming(true)} disabled={busy}>Submit</button>
       </div>
       <span className="sr-only" aria-live="assertive">
         {left === 600 ? "Ten minutes left" : left === 60 ? "One minute left" : left === 10 ? "Ten seconds left" : ""}
@@ -294,62 +383,97 @@ export default function Test() {
       {sections.length > 1 && (
         <div className="tabs" role="group" aria-label="Sections">
           {sections.map((s) => (
-            <button type="button" key={s} className={"tab" + (current === s ? " on" : "")}
-                    aria-pressed={current === s} onClick={() => setSection(s)}>{s}</button>
+            <button type="button" key={s} className={"tab" + (curSection === s ? " on" : "")}
+                    aria-pressed={curSection === s}
+                    onClick={() => go(qs.findIndex((q) => q.subject === s))}>{s}</button>
           ))}
         </div>
       )}
 
-      {qs.length > 10 && (
-        <div className="palette" role="group" aria-label="Question palette">
-          {shown.map((q) => (
-            <button type="button" key={q.id} className={"pal-btn" + (isAnswered(q) ? " on" : "")}
-                    aria-label={`Question ${number[q.id]}, ${isAnswered(q) ? "answered" : "not answered"}`}
-                    onClick={() => document.getElementById(`q-${q.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
-              {number[q.id]}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {shown.map((q) => (
-        <div className="card qcard" id={`q-${q.id}`} key={q.id}
-             role={q.qtype === "mcq" ? "radiogroup" : "group"} aria-label={`Question ${number[q.id]}`}>
-          <div className="chips" style={{ margin: 0 }}>
-            {q.subject && <span className="chip alt">{q.subject}</span>}
-            <span className="chip">{q.topic}</span>
-            {q.qtype === "numeric" && <span className="chip alt">Numerical</span>}
+      <div className="exam">
+        <section className="card qcard" aria-labelledby="q-heading">
+          <h2 id="q-heading" className="q-heading" tabIndex={-1} ref={headingRef}>
+            Question {idx + 1} of {qs.length}
+          </h2>
+          <div className="chips" style={{ margin: "6px 0" }}>
+            {cur.subject && <span className="chip alt">{cur.subject}</span>}
+            <span className="chip">{cur.topic}</span>
+            {cur.qtype === "numeric" && <span className="chip alt">Numerical</span>}
+            {flagged[cur.id] && <span className="chip alt">Marked for review</span>}
           </div>
-          <p className="q-text">{number[q.id]}. {q.question}</p>
+          <p className="q-text">{cur.question}</p>
 
-          {q.qtype === "mcq" ? (
-            q.options.map((o, idx) => (
-              <label key={idx} className={"opt" + (answers[q.id] === idx ? " on" : "")}>
-                <input type="radio" name={`q${q.id}`} checked={answers[q.id] === idx}
-                       onChange={() => setAnswers({ ...answers, [q.id]: idx })} />
-                <span>{LETTERS[idx]}. {o}</span>
-              </label>
-            ))
+          {cur.qtype === "mcq" ? (
+            <div role="radiogroup" aria-labelledby="q-heading">
+              {cur.options.map((o, i) => (
+                <label key={i} className={"opt" + (answers[cur.id] === i ? " on" : "")}>
+                  <input type="radio" name={`q${cur.id}`} checked={answers[cur.id] === i}
+                         onChange={() => setAnswers({ ...answers, [cur.id]: i })} />
+                  <span>{LETTERS[i]}. {o}</span>
+                </label>
+              ))}
+            </div>
           ) : (
             <input className="text-input num" inputMode="numeric" placeholder="Enter a whole number"
-                   aria-label={`Answer for question ${number[q.id]}`}
-                   value={numeric[q.id] ?? ""}
-                   onChange={(e) => { if (/^-?\d*$/.test(e.target.value)) setNumeric({ ...numeric, [q.id]: e.target.value }); }} />
+                   aria-label={`Answer for question ${idx + 1}`} value={numeric[cur.id] ?? ""}
+                   onChange={(e) => { if (/^-?\d*$/.test(e.target.value)) setNumeric({ ...numeric, [cur.id]: e.target.value }); }} />
           )}
-          {isAnswered(q) && (
-            <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => clearAnswer(q)}>
-              Clear response
-            </button>
-          )}
-        </div>
-      ))}
 
-      {error && <p className="error">{error}</p>}
-      <div className="actions">
-        <button className="btn btn-primary" onClick={() => submit(false)} disabled={busy}>
-          {busy ? "Scoring..." : "Submit test"}
-        </button>
+          <div className="actions">
+            <button className="btn btn-ghost btn-sm" onClick={() => go(idx - 1)} disabled={idx === 0}>Previous</button>
+            <button className="btn btn-ghost btn-sm" onClick={toggleFlag} aria-pressed={Boolean(flagged[cur.id])}>
+              {flagged[cur.id] ? "Unmark review" : "Mark for review"}
+            </button>
+            <button className="btn btn-ghost btn-sm" onClick={clearAnswer} disabled={!isAnswered(cur)}>Clear response</button>
+            {isLast ? (
+              <button className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>Finish</button>
+            ) : (
+              <button className="btn btn-primary btn-sm" onClick={() => go(idx + 1)}>Save &amp; next</button>
+            )}
+          </div>
+          {error && <p className="error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
+        </section>
+
+        <aside className="card exam-side" aria-label="Question palette">
+          <h2>{curSection || "Questions"}</h2>
+          <div className="palette">
+            {paletteQs.map((q) => {
+              const st = stateOf(q);
+              return (
+                <button type="button" key={q.id} className={`pal-btn ${st}`}
+                        aria-current={q.id === cur.id ? "true" : undefined}
+                        aria-label={`Question ${number[q.id]}, ${STATE_TEXT[st]}`}
+                        onClick={() => go(number[q.id] - 1)}>
+                  {number[q.id]}
+                </button>
+              );
+            })}
+          </div>
+          <ul className="legend">
+            <li><span className="pal-btn answered" aria-hidden="true" />Answered</li>
+            <li><span className="pal-btn not-answered" aria-hidden="true" />Not answered</li>
+            <li><span className="pal-btn not-visited" aria-hidden="true" />Not visited</li>
+            <li><span className="pal-btn marked" aria-hidden="true" />Marked for review</li>
+            <li><span className="pal-btn answered-marked" aria-hidden="true" />Answered and marked</li>
+          </ul>
+        </aside>
       </div>
+
+      {confirming && (
+        <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setConfirming(false)}>
+          <div className="modal card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+            <h2 id="confirm-title">Submit the test?</h2>
+            <p>Answered: {answeredCount} · Not answered: {qs.length - answeredCount} · Marked for review: {markedCount}</p>
+            {qs.length - answeredCount > 0 && <p className="muted small">Unanswered questions score 0.</p>}
+            <div className="actions">
+              <button className="btn btn-primary" onClick={() => submit(false)} disabled={busy}>
+                {busy ? "Scoring..." : "Submit now"}
+              </button>
+              <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Keep working</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

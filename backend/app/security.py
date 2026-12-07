@@ -27,6 +27,14 @@ def _init_firebase():
             cred = credentials.Certificate(settings.firebase_credentials)
         firebase_admin.initialize_app(cred)
 
+def admin_emails() -> set[str]:
+    return {e.strip().lower() for e in settings.admin_emails.split(",") if e.strip()}
+
+def is_admin(user) -> bool:
+    """Only a *verified* email on the admin list counts, so nobody can sign up with your address."""
+    return (bool(getattr(user, "email_verified", False))
+            and (getattr(user, "email", "") or "").lower() in admin_emails())
+
 def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer),
                  db: Session = Depends(get_db)) -> User:
     try:
@@ -41,13 +49,17 @@ def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer),
         raise HTTPException(401, "Invalid or expired token")
 
     uid = decoded["uid"]
+    verified = bool(decoded.get("email_verified"))
     user = db.query(User).filter_by(firebase_uid=uid).first()
     if user:
+        if user.email_verified != verified:
+            user.email_verified = verified
+            db.commit()
         return user
 
     email = (decoded.get("email") or "").lower()[:255]
     name = (decoded.get("name") or email.split("@")[0] or "Student")[:100]
-    user = User(firebase_uid=uid, email=email, name=name)
+    user = User(firebase_uid=uid, email=email, name=name, email_verified=verified)
     db.add(user)
     try:
         db.commit()

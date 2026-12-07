@@ -3,10 +3,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from ..db import get_db
-from ..models import User, Video, Question, Attempt, AttemptAnswer, Subject
+from ..models import User, Video, Question, Attempt, AttemptAnswer, Subject, QuestionReport
+from ..skills.scoring import grade, time_stats, weak_topics
 from ..security import current_user
 from ..skills.youtube import get_transcript
-from ..skills.scoring import grade, weak_topics
 from ..skills.lessons import make_lesson, own_subject, resolve_location
 from sqlalchemy import func
 
@@ -74,6 +74,14 @@ def start_test(video_id: int, db: Session = Depends(get_db), user: User = Depend
 class SubmitIn(BaseModel):
     answers: dict[int, int] = {}      # question_id -> chosen option index (MCQ)
     numeric: dict[int, str] = {}      # question_id -> typed whole number (numerical)
+    flagged: list[int] = []           # questions marked for review
+    times: dict[int, float] = {}      # question_id -> seconds spent
+
+def _secs(t) -> int:
+    try:
+        return min(max(int(t), 0), 7200)
+    except (ValueError, OverflowError):
+        return 0
 
 
 @router.post("/videos/{video_id}/test/submit")
@@ -82,19 +90,28 @@ def submit_test(video_id: int, body: SubmitIn, db: Session = Depends(get_db),
     v = own_video(db, user, video_id)
     marking = (v.config or {}).get("marking") or {"mcq": [1, 0], "numeric": [1, 0]}
     qs = sorted(v.questions, key=lambda q: q.id)
+    ids = {q.id for q in qs}
+    flagged = set(body.flagged) & ids
+    times = {qid: _secs(t) for qid, t in body.times.items() if qid in ids}
+
     g = grade(qs, body.answers, body.numeric, marking)
     attempt = Attempt(user_id=user.id, video_id=v.id, score=g["correct"], total=len(qs),
                       marks=g["marks"], max_marks=g["max_marks"])
     db.add(attempt); db.flush()
+    reported = {qid for (qid,) in db.query(QuestionReport.question_id)
+                .filter(QuestionReport.user_id == user.id, QuestionReport.question_id.in_(list(ids)))}
     review = []
     for r in g["rows"]:
         q = r["q"]
         db.add(AttemptAnswer(attempt_id=attempt.id, question_id=q.id, chosen_index=r["idx"],
-                             chosen_text=r["txt"], is_correct=r["is_correct"]))
+                             chosen_text=r["txt"], is_correct=r["is_correct"],
+                             flagged=q.id in flagged, time_spent=times.get(q.id, 0)))
         is_mcq = q.qtype == "mcq"
         review.append({"question_id": q.id, "subject": q.subject, "topic": q.topic, "qtype": q.qtype,
                        "question": q.question, "options": q.options,
                        "attempted": r["attempted"], "is_correct": r["is_correct"],
+                       "flagged": q.id in flagged, "time_spent": times.get(q.id, 0),
+                       "reported": q.id in reported,
                        "your_answer": r["idx"] if is_mcq else r["txt"],
                        "correct_answer": q.answer_index if is_mcq else q.numeric_answer,
                        "solution": q.explanation})
@@ -105,8 +122,8 @@ def submit_test(video_id: int, body: SubmitIn, db: Session = Depends(get_db),
             "percent": round(100 * max(g["marks"], 0) / g["max_marks"]) if g["max_marks"] else 0,
             "by_subject": g["by_subject"],
             "by_topic": {t: {"right": r, "total": n} for t, (r, n) in g["by_topic"].items()},
+            "time": time_stats(g["rows"], times),
             "review": review}
-
 
 @router.get("/attempts")
 def attempts(db: Session = Depends(get_db), user: User = Depends(current_user)):

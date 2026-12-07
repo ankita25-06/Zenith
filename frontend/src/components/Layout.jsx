@@ -12,6 +12,11 @@ const Mark = () => (
   </svg>
 );
 
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    api.get("/api/auth/me").then((r) => setIsAdmin(Boolean(r.data.is_admin))).catch(() => {});
+  }, []);
+
 function AddSubjectModal({ onClose }) {
   const nav = useNavigate();
   const { refresh } = useSubjects();
@@ -79,6 +84,7 @@ export default function Layout() {
           <NavLink to="/" end>Home</NavLink>
           <NavLink to="/tests">Tests</NavLink>
           <NavLink to="/analytics">Analytics</NavLink>
+          {isAdmin && <NavLink to="/admin">Reports</NavLink>}
         </nav>
         <div className="nav-right">
           <button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}>+ Subject</button>

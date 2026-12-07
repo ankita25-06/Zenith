@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     firebase_credentials_json: str = ""                  # used on the server instead of a file
     daily_lesson_limit: int = 20
     daily_test_limit: int = 5
+    admin_emails: str = ""      
 
     @field_validator("database_url")
     @classmethod
